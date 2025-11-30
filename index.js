@@ -3,14 +3,13 @@ import bodyParser from "body-parser";
 import dotenv from 'dotenv';
 dotenv.config();
 
-
-const port = process.env.PORT;
+const port = process.env.PORT || 3000;
 const masterKey = process.env.MASTER_KEY;
 const app = express();
 
 // Middleware
 app.use(bodyParser.urlencoded({ extended: true }));
-app.use(bodyParser.json()); // Add JSON support
+app.use(bodyParser.json());
 
 // Error handling middleware
 const errorHandler = (res, statusCode, message) => {
@@ -21,28 +20,40 @@ const errorHandler = (res, statusCode, message) => {
 };
 
 // Input validation
-const validateJoke = (jokeText, jokeType) => {
-  if (!jokeText || typeof jokeText !== 'string' || jokeText.trim().length === 0) {
-    return "Joke text is required and must be a non-empty string";
+const validateRestaurant = (name, address, neighborhood, cuisine, priceRange, rating) => {
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    return "Restaurant name is required and must be a non-empty string";
   }
-  if (!jokeType || typeof jokeType !== 'string' || jokeType.trim().length === 0) {
-    return "Joke type is required and must be a non-empty string";
+  if (!address || typeof address !== 'string' || address.trim().length === 0) {
+    return "Address is required and must be a non-empty string";
+  }
+  if (!neighborhood || typeof neighborhood !== 'string' || neighborhood.trim().length === 0) {
+    return "Neighborhood is required and must be a non-empty string";
+  }
+  if (!cuisine || typeof cuisine !== 'string' || cuisine.trim().length === 0) {
+    return "Cuisine is required and must be a non-empty string";
+  }
+  if (!priceRange || !['$', '$$', '$$$', '$$$$'].includes(priceRange)) {
+    return "Price range must be one of: $, $$, $$$, $$$$";
+  }
+  if (!rating || typeof rating !== 'number' || rating < 0 || rating > 5) {
+    return "Rating must be a number between 0 and 5";
   }
   return null;
 };
 
-// 1. GET a random joke
+// 1. GET a random restaurant
 app.get("/random", (req, res) => {
   try {
-    const randomIndex = Math.floor(Math.random() * jokes.length);
-    res.status(200).json(jokes[randomIndex]);
+    const randomIndex = Math.floor(Math.random() * restaurants.length);
+    res.status(200).json(restaurants[randomIndex]);
   } catch (error) {
-    errorHandler(res, 500, "Failed to retrieve random joke");
+    errorHandler(res, 500, "Failed to retrieve random restaurant");
   }
 });
 
-// 2. GET a specific joke
-app.get("/jokes/:id", (req, res) => {
+// 2. GET a specific restaurant by ID
+app.get("/restaurants/:id", (req, res) => {
   try {
     const id = parseInt(req.params.id);
     
@@ -50,169 +61,220 @@ app.get("/jokes/:id", (req, res) => {
       return errorHandler(res, 400, "Invalid ID format");
     }
     
-    const joke = jokes.find(joke => joke.id === id);
+    const restaurant = restaurants.find(r => r.id === id);
     
-    if (!joke) {
-      return errorHandler(res, 404, `Joke with id ${id} not found`);
+    if (!restaurant) {
+      return errorHandler(res, 404, `Restaurant with id ${id} not found`);
     }
     
-    res.status(200).json(joke);
+    res.status(200).json(restaurant);
   } catch (error) {
-    errorHandler(res, 500, "Failed to retrieve joke");
+    errorHandler(res, 500, "Failed to retrieve restaurant");
   }
 });
 
-// 3. GET jokes by filtering on type
+// 3. GET restaurants by filtering (supports multiple filters)
 app.get("/filter", (req, res) => {
   try {
-    const type = req.query.type;
+    const { cuisine, neighborhood, priceRange, minRating } = req.query;
     
-    if (!type) {
-      return errorHandler(res, 400, "Type query parameter is required");
+    // Start with all restaurants
+    let filtered = [...restaurants];
+    
+    // Apply cuisine filter
+    if (cuisine) {
+      filtered = filtered.filter(r => 
+        r.cuisine.toLowerCase() === cuisine.toLowerCase()
+      );
     }
     
-    const filteredJokes = jokes.filter(joke => 
-      joke.jokeType.toLowerCase() === type.toLowerCase()
-    );
-    
-    if (filteredJokes.length === 0) {
-      return errorHandler(res, 404, `No jokes found for type: ${type}`);
+    // Apply neighborhood filter
+    if (neighborhood) {
+      filtered = filtered.filter(r => 
+        r.neighborhood.toLowerCase() === neighborhood.toLowerCase()
+      );
     }
     
-    res.status(200).json(filteredJokes);
-  } catch (error) {
-    errorHandler(res, 500, "Failed to filter jokes");
-  }
-});
-
-// 4. POST a new joke
-app.post("/jokes", (req, res) => {
-  try {
-    const { jokeText, jokeType } = req.body;
-    
-    // Validate input
-    const validationError = validateJoke(jokeText, jokeType);
-    if (validationError) {
-      return errorHandler(res, 400, validationError);
-    }
-    
-    const newJoke = {
-      id: jokes.length > 0 ? Math.max(...jokes.map(j => j.id)) + 1 : 1,
-      jokeText: jokeText.trim(),
-      jokeType: jokeType.trim()
-    };
-    
-    jokes.push(newJoke);
-    res.status(201).json(newJoke);
-  } catch (error) {
-    errorHandler(res, 500, "Failed to create joke");
-  }
-});
-
-// 5. PUT - Replace entire joke
-app.put("/jokes/:id", (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const { jokeText, jokeType } = req.body;
-    
-    if (isNaN(id)) {
-      return errorHandler(res, 400, "Invalid ID format");
-    }
-    
-    const validationError = validateJoke(jokeText, jokeType);
-    if (validationError) {
-      return errorHandler(res, 400, validationError);
-    }
-    
-    const index = jokes.findIndex(joke => joke.id === id);
-    
-    if (index === -1) {
-      return errorHandler(res, 404, `Joke with id ${id} not found`);
-    }
-    
-    const updatedJoke = {
-      id: id,
-      jokeText: jokeText.trim(),
-      jokeType: jokeType.trim()
-    };
-    
-    jokes[index] = updatedJoke;
-    res.status(200).json(updatedJoke);
-  } catch (error) {
-    errorHandler(res, 500, "Failed to update joke");
-  }
-});
-
-// 6. PATCH - Partially update joke
-app.patch("/jokes/:id", (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const { jokeText, jokeType } = req.body;
-    
-    if (isNaN(id)) {
-      return errorHandler(res, 400, "Invalid ID format");
-    }
-    
-    const index = jokes.findIndex(joke => joke.id === id);
-    
-    if (index === -1) {
-      return errorHandler(res, 404, `Joke with id ${id} not found`);
-    }
-    
-    const existingJoke = jokes[index];
-    
-    // Validate only provided fields
-    if (jokeText !== undefined) {
-      if (typeof jokeText !== 'string' || jokeText.trim().length === 0) {
-        return errorHandler(res, 400, "Joke text must be a non-empty string");
+    // Apply price range filter
+    if (priceRange) {
+      if (!['$', '$$', '$$$', '$$$$'].includes(priceRange)) {
+        return errorHandler(res, 400, "Price range must be one of: $, $$, $$$, $$$$");
       }
+      filtered = filtered.filter(r => r.priceRange === priceRange);
     }
     
-    if (jokeType !== undefined) {
-      if (typeof jokeType !== 'string' || jokeType.trim().length === 0) {
-        return errorHandler(res, 400, "Joke type must be a non-empty string");
+    // Apply minimum rating filter
+    if (minRating) {
+      const rating = parseFloat(minRating);
+      if (isNaN(rating) || rating < 0 || rating > 5) {
+        return errorHandler(res, 400, "Minimum rating must be a number between 0 and 5");
       }
+      filtered = filtered.filter(r => r.rating >= rating);
     }
     
-    const updatedJoke = {
-      id: id,
-      jokeText: jokeText ? jokeText.trim() : existingJoke.jokeText,
-      jokeType: jokeType ? jokeType.trim() : existingJoke.jokeType
-    };
-    
-    jokes[index] = updatedJoke;
-    res.status(200).json(updatedJoke);
-  } catch (error) {
-    errorHandler(res, 500, "Failed to update joke");
-  }
-});
-
-// 7. DELETE specific joke
-app.delete("/jokes/:id", (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    
-    if (isNaN(id)) {
-      return errorHandler(res, 400, "Invalid ID format");
+    if (filtered.length === 0) {
+      return errorHandler(res, 404, "No restaurants found matching the filters");
     }
     
-    const index = jokes.findIndex(joke => joke.id === id);
-    
-    if (index === -1) {
-      return errorHandler(res, 404, `Joke with id ${id} not found`);
-    }
-    
-    const deletedJoke = jokes.splice(index, 1)[0];
-    res.status(200).json({ 
-      message: "Joke deleted successfully",
-      joke: deletedJoke 
+    res.status(200).json({
+      count: filtered.length,
+      restaurants: filtered
     });
   } catch (error) {
-    errorHandler(res, 500, "Failed to delete joke");
+    errorHandler(res, 500, "Failed to filter restaurants");
   }
 });
 
-// 8. DELETE all jokes (admin only)
+// 4. POST a new restaurant
+app.post("/restaurants", (req, res) => {
+  try {
+    const { name, address, neighborhood, cuisine, priceRange, rating, description } = req.body;
+    
+    // Validate required fields
+    const validationError = validateRestaurant(name, address, neighborhood, cuisine, priceRange, rating);
+    if (validationError) {
+      return errorHandler(res, 400, validationError);
+    }
+    
+    const newRestaurant = {
+      id: restaurants.length > 0 ? Math.max(...restaurants.map(r => r.id)) + 1 : 1,
+      name: name.trim(),
+      address: address.trim(),
+      neighborhood: neighborhood.trim(),
+      cuisine: cuisine.trim(),
+      priceRange: priceRange,
+      rating: rating,
+      description: description ? description.trim() : ""
+    };
+    
+    restaurants.push(newRestaurant);
+    res.status(201).json(newRestaurant);
+  } catch (error) {
+    errorHandler(res, 500, "Failed to create restaurant");
+  }
+});
+
+// 5. PUT - Replace entire restaurant
+app.put("/restaurants/:id", (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { name, address, neighborhood, cuisine, priceRange, rating, description } = req.body;
+    
+    if (isNaN(id)) {
+      return errorHandler(res, 400, "Invalid ID format");
+    }
+    
+    const validationError = validateRestaurant(name, address, neighborhood, cuisine, priceRange, rating);
+    if (validationError) {
+      return errorHandler(res, 400, validationError);
+    }
+    
+    const index = restaurants.findIndex(r => r.id === id);
+    
+    if (index === -1) {
+      return errorHandler(res, 404, `Restaurant with id ${id} not found`);
+    }
+    
+    const updatedRestaurant = {
+      id: id,
+      name: name.trim(),
+      address: address.trim(),
+      neighborhood: neighborhood.trim(),
+      cuisine: cuisine.trim(),
+      priceRange: priceRange,
+      rating: rating,
+      description: description ? description.trim() : ""
+    };
+    
+    restaurants[index] = updatedRestaurant;
+    res.status(200).json(updatedRestaurant);
+  } catch (error) {
+    errorHandler(res, 500, "Failed to update restaurant");
+  }
+});
+
+// 6. PATCH - Partially update restaurant
+app.patch("/restaurants/:id", (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { name, address, neighborhood, cuisine, priceRange, rating, description } = req.body;
+    
+    if (isNaN(id)) {
+      return errorHandler(res, 400, "Invalid ID format");
+    }
+    
+    const index = restaurants.findIndex(r => r.id === id);
+    
+    if (index === -1) {
+      return errorHandler(res, 404, `Restaurant with id ${id} not found`);
+    }
+    
+    const existing = restaurants[index];
+    
+    // Validate only provided fields
+    if (name !== undefined && (typeof name !== 'string' || name.trim().length === 0)) {
+      return errorHandler(res, 400, "Name must be a non-empty string");
+    }
+    if (address !== undefined && (typeof address !== 'string' || address.trim().length === 0)) {
+      return errorHandler(res, 400, "Address must be a non-empty string");
+    }
+    if (neighborhood !== undefined && (typeof neighborhood !== 'string' || neighborhood.trim().length === 0)) {
+      return errorHandler(res, 400, "Neighborhood must be a non-empty string");
+    }
+    if (cuisine !== undefined && (typeof cuisine !== 'string' || cuisine.trim().length === 0)) {
+      return errorHandler(res, 400, "Cuisine must be a non-empty string");
+    }
+    if (priceRange !== undefined && !['$', '$$', '$$$', '$$$$'].includes(priceRange)) {
+      return errorHandler(res, 400, "Price range must be one of: $, $$, $$$, $$$$");
+    }
+    if (rating !== undefined && (typeof rating !== 'number' || rating < 0 || rating > 5)) {
+      return errorHandler(res, 400, "Rating must be a number between 0 and 5");
+    }
+    
+    const updatedRestaurant = {
+      id: id,
+      name: name ? name.trim() : existing.name,
+      address: address ? address.trim() : existing.address,
+      neighborhood: neighborhood ? neighborhood.trim() : existing.neighborhood,
+      cuisine: cuisine ? cuisine.trim() : existing.cuisine,
+      priceRange: priceRange || existing.priceRange,
+      rating: rating !== undefined ? rating : existing.rating,
+      description: description !== undefined ? description.trim() : existing.description
+    };
+    
+    restaurants[index] = updatedRestaurant;
+    res.status(200).json(updatedRestaurant);
+  } catch (error) {
+    errorHandler(res, 500, "Failed to update restaurant");
+  }
+});
+
+// 7. DELETE specific restaurant
+app.delete("/restaurants/:id", (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    
+    if (isNaN(id)) {
+      return errorHandler(res, 400, "Invalid ID format");
+    }
+    
+    const index = restaurants.findIndex(r => r.id === id);
+    
+    if (index === -1) {
+      return errorHandler(res, 404, `Restaurant with id ${id} not found`);
+    }
+    
+    const deletedRestaurant = restaurants.splice(index, 1)[0];
+    res.status(200).json({ 
+      message: "Restaurant deleted successfully",
+      restaurant: deletedRestaurant 
+    });
+  } catch (error) {
+    errorHandler(res, 500, "Failed to delete restaurant");
+  }
+});
+
+// 8. DELETE all restaurants (admin only)
 app.delete("/all", (req, res) => {
   try {
     const userKey = req.query.key;
@@ -225,15 +287,15 @@ app.delete("/all", (req, res) => {
       return errorHandler(res, 401, "Unauthorized: Invalid API key");
     }
     
-    const count = jokes.length;
-    jokes = [];
+    const count = restaurants.length;
+    restaurants = [];
     
     res.status(200).json({ 
-      message: "All jokes deleted successfully",
+      message: "All restaurants deleted successfully",
       count: count 
     });
   } catch (error) {
-    errorHandler(res, 500, "Failed to delete jokes");
+    errorHandler(res, 500, "Failed to delete restaurants");
   }
 });
 
@@ -241,7 +303,7 @@ app.delete("/all", (req, res) => {
 app.get("/health", (req, res) => {
   res.status(200).json({ 
     status: "healthy",
-    jokes: jokes.length,
+    restaurants: restaurants.length,
     timestamp: new Date().toISOString()
   });
 });
@@ -252,579 +314,510 @@ app.use((req, res) => {
 });
 
 app.listen(port, () => {
-  console.log(`Joke API server running on port ${port}`);
+  console.log(`Montreal Restaurant Finder API running on port ${port}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
 });
 
-var jokes = [
+// Restaurant Data
+let restaurants = [
   {
     id: 1,
-    jokeText:
-      "Why don't scientists trust atoms? Because they make up everything.",
-    jokeType: "Science",
+    name: "Joe Beef",
+    address: "2491 Rue Notre-Dame Ouest, Montreal, QC H3J 1N6",
+    neighborhood: "Little Burgundy",
+    cuisine: "French",
+    priceRange: "$$$",
+    rating: 4.8,
+    description: "Legendary steakhouse with creative French market cuisine, famous for lobster spaghetti"
   },
   {
     id: 2,
-    jokeText:
-      "Why did the scarecrow win an award? Because he was outstanding in his field.",
-    jokeType: "Puns",
+    name: "Toqué!",
+    address: "900 Place Jean-Paul-Riopelle, Montreal, QC H2Z 2B2",
+    neighborhood: "Downtown",
+    cuisine: "Fine Dining",
+    priceRange: "$$$$",
+    rating: 4.7,
+    description: "Quebec's most celebrated fine dining restaurant with innovative tasting menus"
   },
   {
     id: 3,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
+    name: "L'Express",
+    address: "3927 Rue Saint-Denis, Montreal, QC H2W 2M4",
+    neighborhood: "Le Plateau",
+    cuisine: "French Bistro",
+    priceRange: "$$",
+    rating: 4.6,
+    description: "Iconic Parisian-style bistro famous for steak frites and classic French fare"
   },
   {
     id: 4,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
+    name: "Damas",
+    address: "1201 Avenue Van Horne, Montreal, QC H2V 1K4",
+    neighborhood: "Outremont",
+    cuisine: "Syrian",
+    priceRange: "$$$",
+    rating: 4.7,
+    description: "Upscale Syrian restaurant with elegant decor and exquisite Middle Eastern cuisine"
   },
   {
     id: 5,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
+    name: "Liverpool House",
+    address: "2501 Rue Notre-Dame Ouest, Montreal, QC H3J 1N6",
+    neighborhood: "Little Burgundy",
+    cuisine: "Seafood",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "Sister restaurant to Joe Beef, specializing in fresh seafood and wine"
   },
   {
     id: 6,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
+    name: "Vin Papillon",
+    address: "2519 Rue Notre-Dame Ouest, Montreal, QC H3J 1N4",
+    neighborhood: "Little Burgundy",
+    cuisine: "Wine Bar",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "Natural wine bar with creative vegetable-focused small plates"
   },
   {
     id: 7,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
+    name: "Mon Lapin",
+    address: "4528 Boulevard Saint-Laurent, Montreal, QC H2T 1R3",
+    neighborhood: "Mile End",
+    cuisine: "French Canadian",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "Modern French-Canadian cuisine in a stylish setting"
   },
   {
     id: 8,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
+    name: "La Rôtisserie la Lune",
+    address: "4525 Rue Drolet, Montreal, QC H2T 2G2",
+    neighborhood: "Mile End",
+    cuisine: "Rotisserie",
+    priceRange: "$$",
+    rating: 4.7,
+    description: "Modern Quebec rotisserie with elevated classics from Mon Lapin team"
   },
   {
     id: 9,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
+    name: "Oncle Lee",
+    address: "1235 Avenue Laurier Ouest, Montreal, QC H2V 2L2",
+    neighborhood: "Mile End",
+    cuisine: "Chinese",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "Contemporary Chinese cuisine adapted for Western palates"
   },
   {
     id: 10,
-    jokeText: "Why did the tomato turn red? Because it saw the salad dressing!",
-    jokeType: "Food",
+    name: "Hoogan & Beaufort",
+    address: "4095 Rue Molson, Montreal, QC H1Y 3L1",
+    neighborhood: "Hochelaga",
+    cuisine: "French Canadian",
+    priceRange: "$$$$",
+    rating: 4.8,
+    description: "Refined Quebecois cuisine using local ingredients in an industrial-chic space"
   },
   {
     id: 11,
-    jokeText:
-      "What do you get when you cross a snowman and a vampire? Frostbite!",
-    jokeType: "Wordplay",
+    name: "Juliette & Chocolat",
+    address: "Multiple locations",
+    neighborhood: "Various",
+    cuisine: "Cafe",
+    priceRange: "$",
+    rating: 4.3,
+    description: "Popular brunch spot and chocolate cafe chain"
   },
   {
     id: 12,
-    jokeText:
-      "Why did the golfer bring two pairs of pants? In case he got a hole in one!",
-    jokeType: "Sports",
+    name: "Montreal Plaza",
+    address: "6230 Rue Saint-Hubert, Montreal, QC H2S 2M2",
+    neighborhood: "Rosemont",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "Eclectic small plates and natural wines in a quirky setting"
   },
   {
     id: 13,
-    jokeText:
-      "Why are ghosts bad at lying? Because you can see right through them!",
-    jokeType: "Wordplay",
+    name: "Beauties",
+    address: "93 Avenue du Mont-Royal Ouest, Montreal, QC H2T 2S5",
+    neighborhood: "Le Plateau",
+    cuisine: "Diner",
+    priceRange: "$",
+    rating: 4.5,
+    description: "Classic Montreal Jewish diner serving legendary brunch since 1942"
   },
   {
     id: 14,
-    jokeText: "Why can't you give Elsa a balloon? Because she will let it go.",
-    jokeType: "Movies",
+    name: "St-Viateur Bagel",
+    address: "263 Rue Saint-Viateur Ouest, Montreal, QC H2V 1Y1",
+    neighborhood: "Mile End",
+    cuisine: "Bakery",
+    priceRange: "$",
+    rating: 4.6,
+    description: "Iconic Montreal bagel shop operating since 1957"
   },
   {
     id: 15,
-    jokeText:
-      "I'm reading a book about anti-gravity. It's impossible to put down!",
-    jokeType: "Science",
+    name: "Schwartz's Deli",
+    address: "3895 Boulevard Saint-Laurent, Montreal, QC H2W 1X9",
+    neighborhood: "Le Plateau",
+    cuisine: "Deli",
+    priceRange: "$",
+    rating: 4.4,
+    description: "Montreal institution famous for smoked meat sandwiches since 1928"
   },
   {
     id: 16,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
+    name: "Larrys",
+    address: "9 Avenue Fairmount Ouest, Montreal, QC H2T 2M1",
+    neighborhood: "Mile End",
+    cuisine: "Contemporary",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "All-day neighborhood spot with creative menu and modern approach"
   },
   {
     id: 17,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
+    name: "Maison Publique",
+    address: "4720 Rue Marquette, Montreal, QC H2J 3Y6",
+    neighborhood: "Le Plateau",
+    cuisine: "Gastropub",
+    priceRange: "$$",
+    rating: 4.6,
+    description: "British-inspired gastropub with seasonal Quebec ingredients"
   },
   {
     id: 18,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
+    name: "Leméac",
+    address: "1045 Avenue Laurier Ouest, Montreal, QC H2V 2L1",
+    neighborhood: "Outremont",
+    cuisine: "French Bistro",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "Classic French bistro with legendary late-night prix fixe menu"
   },
   {
     id: 19,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
+    name: "Bouillon Bilk",
+    address: "1595 Boulevard Saint-Laurent, Montreal, QC H2X 2S9",
+    neighborhood: "Downtown",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.7,
+    description: "Inventive tasting menus in minimalist industrial setting"
   },
   {
     id: 20,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
+    name: "Okeya Kyujiro",
+    address: "2003 Rue Peel, Montreal, QC H3A 1T8",
+    neighborhood: "Downtown",
+    cuisine: "Japanese Omakase",
+    priceRange: "$$$$",
+    rating: 4.8,
+    description: "High-end omakase experience with seasonal Japanese ingredients"
   },
   {
     id: 21,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
+    name: "Heni",
+    address: "360 Boulevard de Maisonneuve Ouest, Montreal, QC H3A 1L4",
+    neighborhood: "Downtown",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "Innovative cuisine with bold flavor combinations"
   },
   {
     id: 22,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
+    name: "Île de France",
+    address: "705 Rue Sainte-Catherine Ouest, 9th Floor, Montreal, QC H3B 4G5",
+    neighborhood: "Downtown",
+    cuisine: "French",
+    priceRange: "$$$$",
+    rating: 4.7,
+    description: "Restored iconic restaurant on the 9th floor of Eaton Centre"
   },
   {
     id: 23,
-    jokeText: "Why did the tomato turn red? Because it saw the salad dressing!",
-    jokeType: "Food",
+    name: "Kitano Shokudo",
+    address: "5095 Rue de Lanaudière, Montreal, QC H2J 3P7",
+    neighborhood: "Le Plateau",
+    cuisine: "Japanese",
+    priceRange: "$$",
+    rating: 4.6,
+    description: "Cozy Japanese bistro with handmade dishes and unique sake selection"
   },
   {
     id: 24,
-    jokeText:
-      "What do you get when you cross a snowman and a vampire? Frostbite!",
-    jokeType: "Wordplay",
+    name: "La Spada",
+    address: "5468 Boulevard Saint-Laurent, Montreal, QC H2T 1S1",
+    neighborhood: "Mile End",
+    cuisine: "Italian",
+    priceRange: "$$",
+    rating: 4.7,
+    description: "Intimate Italian spot known for exceptional pasta dishes"
   },
   {
     id: 25,
-    jokeText:
-      "Why did the golfer bring two pairs of pants? In case he got a hole in one!",
-    jokeType: "Sports",
+    name: "Fiorellino",
+    address: "3807 Rue Wellington, Montreal, QC H4G 1V2",
+    neighborhood: "Verdun",
+    cuisine: "Italian",
+    priceRange: "$$",
+    rating: 4.6,
+    description: "Popular Italian restaurant with wood-fired pizzas and fresh pasta"
   },
   {
     id: 26,
-    jokeText:
-      "Why are ghosts bad at lying? Because you can see right through them!",
-    jokeType: "Wordplay",
+    name: "Nora Gray",
+    address: "1391 Rue Saint-Jacques, Montreal, QC H3C 4G6",
+    neighborhood: "Little Burgundy",
+    cuisine: "Italian",
+    priceRange: "$$$",
+    rating: 4.7,
+    description: "Italian-inspired cuisine with seasonal ingredients and natural wines"
   },
   {
     id: 27,
-    jokeText: "Why can't you give Elsa a balloon? Because she will let it go.",
-    jokeType: "Movies",
+    name: "Gibbys",
+    address: "298 Place d'Youville, Montreal, QC H2Y 2A2",
+    neighborhood: "Old Montreal",
+    cuisine: "Steakhouse",
+    priceRange: "$$$",
+    rating: 4.5,
+    description: "Classic steakhouse in a historic Old Montreal stone building"
   },
   {
     id: 28,
-    jokeText:
-      "I'm reading a book about anti-gravity. It's impossible to put down!",
-    jokeType: "Science",
+    name: "Modavie",
+    address: "1 Rue Saint-Paul Ouest, Montreal, QC H2Y 1Y6",
+    neighborhood: "Old Montreal",
+    cuisine: "Mediterranean",
+    priceRange: "$$",
+    rating: 4.4,
+    description: "Mediterranean cuisine with live jazz in Old Montreal"
   },
   {
     id: 29,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
+    name: "jjacques",
+    address: "126 Rue Saint-Paul Ouest, Montreal, QC H2Y 1Z3",
+    neighborhood: "Old Montreal",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.7,
+    description: "Dreamlike cocktail bar and restaurant, ranked 10th best bar in Canada"
   },
   {
     id: 30,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
+    name: "Mare",
+    address: "15 Rue de la Commune Est, Montreal, QC H2Y 1J1",
+    neighborhood: "Old Montreal",
+    cuisine: "Fine Dining",
+    priceRange: "$$$$",
+    rating: 4.6,
+    description: "Refined high-end gastronomy in the Old Port"
   },
   {
     id: 31,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
+    name: "BALBOA",
+    address: "138 Rue Saint-Paul Ouest, Montreal, QC H2Y 1Z5",
+    neighborhood: "Old Montreal",
+    cuisine: "Italian",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "Relaxed Italian dining on Saint-Paul Street"
   },
   {
     id: 32,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
+    name: "Sushi Nishinokaze",
+    address: "177 Avenue Bernard Ouest, Montreal, QC H2T 2K4",
+    neighborhood: "Mile End",
+    cuisine: "Japanese Omakase",
+    priceRange: "$$$$",
+    rating: 4.9,
+    description: "Intimate 8-seat Edomae-style omakase experience"
   },
   {
     id: 33,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
+    name: "Restaurant Limbo",
+    address: "551 Rue de Bellechasse, Montreal, QC H2S 1X1",
+    neighborhood: "Mile-Ex",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "New contemporary spot in former Marconi space"
   },
   {
     id: 34,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
+    name: "Chez Greenberg",
+    address: "5320 Avenue du Parc, Montreal, QC H2V 4G7",
+    neighborhood: "Mile End",
+    cuisine: "Deli",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "New Jewish deli featuring house-smoked salmon and traditional favorites"
   },
   {
     id: 35,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
+    name: "Les Canailles",
+    address: "3854 Rue Ontario Est, Montreal, QC H1W 1S2",
+    neighborhood: "Hochelaga",
+    cuisine: "French",
+    priceRange: "$$",
+    rating: 4.7,
+    description: "Bring-your-own-wine spot with refined French cuisine"
   },
   {
     id: 36,
-    jokeText: "Why did the tomato turn red? Because it saw the salad dressing!",
-    jokeType: "Food",
+    name: "Bouillon Albert",
+    address: "2200 Rue Centre, Montreal, QC H3K 1J5",
+    neighborhood: "Saint-Henri",
+    cuisine: "French Bistro",
+    priceRange: "$$",
+    rating: 4.6,
+    description: "Nostalgic French classics in a charming bistro setting"
   },
   {
     id: 37,
-    jokeText:
-      "What do you get when you cross a snowman and a vampire? Frostbite!",
-    jokeType: "Wordplay",
+    name: "Osteria Giulia",
+    address: "732 Rue Guy, Montreal, QC H3J 1V1",
+    neighborhood: "Little Burgundy",
+    cuisine: "Italian",
+    priceRange: "$$$",
+    rating: 4.8,
+    description: "Colorful Italian restaurant in Saint-Henri with Roman classics"
   },
   {
     id: 38,
-    jokeText:
-      "Why did the golfer bring two pairs of pants? In case he got a hole in one!",
-    jokeType: "Sports",
+    name: "Molenne",
+    address: "3618 Boulevard Saint-Laurent, Montreal, QC H2X 2V4",
+    neighborhood: "Le Plateau",
+    cuisine: "Brasserie",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "Montreal-style brasserie with generous, flavorful dishes"
   },
   {
     id: 39,
-    jokeText:
-      "Why are ghosts bad at lying? Because you can see right through them!",
-    jokeType: "Wordplay",
+    name: "Roxy Focaccia",
+    address: "7010 Rue Saint-Dominique, Montreal, QC H2S 3A6",
+    neighborhood: "Little Italy",
+    cuisine: "Italian",
+    priceRange: "$",
+    rating: 4.6,
+    description: "Former Jean-Talon Market pop-up now with permanent location"
   },
   {
     id: 40,
-    jokeText: "Why can't you give Elsa a balloon? Because she will let it go.",
-    jokeType: "Movies",
+    name: "Disco Mayo",
+    address: "6837 Rue Clark, Montreal, QC H2S 3E9",
+    neighborhood: "Little Italy",
+    cuisine: "Italian",
+    priceRange: "$",
+    rating: 4.4,
+    description: "Bottega-inspired gathering place for affordable Italian lunch"
   },
   {
     id: 41,
-    jokeText:
-      "I'm reading a book about anti-gravity. It's impossible to put down!",
-    jokeType: "Science",
+    name: "Limousine",
+    address: "321 Rue Victoria, Saint-Lambert, QC J4P 2J4",
+    neighborhood: "Saint-Lambert",
+    cuisine: "Fine Dining",
+    priceRange: "$$$$",
+    rating: 4.7,
+    description: "Gastronomic and cocktail experience in elegant setting"
   },
   {
     id: 42,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
+    name: "Motto",
+    address: "170 Rue Saint-François-Xavier, Montreal, QC H2Y 1P3",
+    neighborhood: "Old Montreal",
+    cuisine: "Japanese",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "Japanese restaurant specializing in hand-rolled temaki"
   },
   {
     id: 43,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
+    name: "Grille Nature",
+    address: "13775 Boulevard Pierrefonds, Pierrefonds, QC H9A 1A7",
+    neighborhood: "West Island",
+    cuisine: "Casual Dining",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "David McMillan and Dereck Dammann's West Island spot"
   },
   {
     id: 44,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
+    name: "Bistro Amerigo",
+    address: "201 Rue du Square-Sir-George-Étienne-Cartier, Montreal, QC H4C 3A4",
+    neighborhood: "Saint-Henri",
+    cuisine: "Italian",
+    priceRange: "$$",
+    rating: 4.6,
+    description: "Italian comfort food by Chef Steve Marcone"
   },
   {
     id: 45,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
+    name: "Cadet",
+    address: "1431 Boulevard Saint-Laurent, Montreal, QC H2X 2T1",
+    neighborhood: "Downtown",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "Creative contemporary cuisine with seasonal menu"
   },
   {
     id: 46,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
+    name: "Salle Climatisée",
+    address: "700 Rue de Courcelle, Montreal, QC H4C 3C5",
+    neighborhood: "Saint-Henri",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.7,
+    description: "Inventive tasting menu in intimate setting"
   },
   {
     id: 47,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
+    name: "Pichai",
+    address: "4351 Rue de Brébeuf, Montreal, QC H2J 3H7",
+    neighborhood: "Le Plateau",
+    cuisine: "Thai",
+    priceRange: "$$",
+    rating: 4.6,
+    description: "Authentic Thai cuisine with vibrant flavors"
   },
   {
     id: 48,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
+    name: "Lawrence",
+    address: "5201 Boulevard Saint-Laurent, Montreal, QC H2T 1R8",
+    neighborhood: "Mile End",
+    cuisine: "Contemporary",
+    priceRange: "$$",
+    rating: 4.5,
+    description: "British-inspired brunch and dinner spot"
   },
   {
     id: 49,
-    jokeText: "Why did the tomato turn red? Because it saw the salad dressing!",
-    jokeType: "Food",
+    name: "Park Restaurant",
+    address: "378 Avenue Victoria, Westmount, QC H3Z 2N4",
+    neighborhood: "Westmount",
+    cuisine: "Contemporary",
+    priceRange: "$$$",
+    rating: 4.7,
+    description: "Upscale contemporary dining in elegant Westmount setting"
   },
   {
     id: 50,
-    jokeText:
-      "What do you get when you cross a snowman and a vampire? Frostbite!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 51,
-    jokeText:
-      "Why did the golfer bring two pairs of pants? In case he got a hole in one!",
-    jokeType: "Sports",
-  },
-  {
-    id: 52,
-    jokeText:
-      "Why are ghosts bad at lying? Because you can see right through them!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 53,
-    jokeText: "Why can't you give Elsa a balloon? Because she will let it go.",
-    jokeType: "Movies",
-  },
-  {
-    id: 54,
-    jokeText:
-      "I'm reading a book about anti-gravity. It's impossible to put down!",
-    jokeType: "Science",
-  },
-  {
-    id: 55,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
-  },
-  {
-    id: 56,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 57,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 58,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
-  },
-  {
-    id: 59,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
-  },
-  {
-    id: 60,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
-  },
-  {
-    id: 61,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
-  },
-  {
-    id: 62,
-    jokeText: "Why did the tomato turn red? Because it saw the salad dressing!",
-    jokeType: "Food",
-  },
-  {
-    id: 63,
-    jokeText:
-      "What do you get when you cross a snowman and a vampire? Frostbite!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 64,
-    jokeText:
-      "Why did the golfer bring two pairs of pants? In case he got a hole in one!",
-    jokeType: "Sports",
-  },
-  {
-    id: 65,
-    jokeText:
-      "Why are ghosts bad at lying? Because you can see right through them!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 66,
-    jokeText: "Why can't you give Elsa a balloon? Because she will let it go.",
-    jokeType: "Movies",
-  },
-  {
-    id: 67,
-    jokeText:
-      "I'm reading a book about anti-gravity. It's impossible to put down!",
-    jokeType: "Science",
-  },
-  {
-    id: 68,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
-  },
-  {
-    id: 69,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 70,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 71,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
-  },
-  {
-    id: 72,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
-  },
-  {
-    id: 73,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
-  },
-  {
-    id: 74,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
-  },
-  {
-    id: 75,
-    jokeText: "Why did the tomato turn red? Because it saw the salad dressing!",
-    jokeType: "Food",
-  },
-  {
-    id: 76,
-    jokeText:
-      "What do you get when you cross a snowman and a vampire? Frostbite!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 77,
-    jokeText:
-      "Why did the golfer bring two pairs of pants? In case he got a hole in one!",
-    jokeType: "Sports",
-  },
-  {
-    id: 78,
-    jokeText:
-      "Why are ghosts bad at lying? Because you can see right through them!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 79,
-    jokeText: "Why can't you give Elsa a balloon? Because she will let it go.",
-    jokeType: "Movies",
-  },
-  {
-    id: 80,
-    jokeText:
-      "I'm reading a book about anti-gravity. It's impossible to put down!",
-    jokeType: "Science",
-  },
-  {
-    id: 81,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
-  },
-  {
-    id: 82,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 83,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 84,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
-  },
-  {
-    id: 85,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
-  },
-  {
-    id: 86,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
-  },
-  {
-    id: 87,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
-  },
-  {
-    id: 88,
-    jokeText: "Why did the tomato turn red? Because it saw the salad dressing!",
-    jokeType: "Food",
-  },
-  {
-    id: 89,
-    jokeText:
-      "What do you get when you cross a snowman and a vampire? Frostbite!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 90,
-    jokeText:
-      "Why did the golfer bring two pairs of pants? In case he got a hole in one!",
-    jokeType: "Sports",
-  },
-  {
-    id: 91,
-    jokeText:
-      "Why are ghosts bad at lying? Because you can see right through them!",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 92,
-    jokeText: "Why can't you give Elsa a balloon? Because she will let it go.",
-    jokeType: "Movies",
-  },
-  {
-    id: 93,
-    jokeText:
-      "I'm reading a book about anti-gravity. It's impossible to put down!",
-    jokeType: "Science",
-  },
-  {
-    id: 94,
-    jokeText:
-      "I told my wife she was drawing her eyebrows too high. She looked surprised.",
-    jokeType: "Puns",
-  },
-  {
-    id: 95,
-    jokeText:
-      "What did one ocean say to the other ocean? Nothing, they just waved.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 96,
-    jokeText:
-      "Why do we never tell secrets on a farm? Because the potatoes have eyes and the corn has ears.",
-    jokeType: "Wordplay",
-  },
-  {
-    id: 97,
-    jokeText: "How do you organize a space party? You planet!",
-    jokeType: "Science",
-  },
-  {
-    id: 98,
-    jokeText:
-      "Why don't some couples go to the gym? Because some relationships don't work out.",
-    jokeType: "Puns",
-  },
-  {
-    id: 99,
-    jokeText:
-      "Parallel lines have so much in common. It's a shame they'll never meet.",
-    jokeType: "Math",
-  },
-  {
-    id: 100,
-    jokeText: "What do you call fake spaghetti? An impasta!",
-    jokeType: "Food",
-  },
+    name: "Au Pied de Cochon",
+    address: "536 Avenue Duluth Est, Montreal, QC H2L 1A9",
+    neighborhood: "Le Plateau",
+    cuisine: "French Canadian",
+    priceRange: "$$$",
+    rating: 4.6,
+    description: "Iconic Quebecois restaurant famous for foie gras poutine"
+  }
 ];
