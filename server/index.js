@@ -1,6 +1,7 @@
 import express from "express";
 import bodyParser from "body-parser";
-import dotenv from 'dotenv';
+import dotenv from "dotenv";
+import cors from "cors";
 dotenv.config();
 
 const port = process.env.PORT || 3000;
@@ -10,33 +11,45 @@ const app = express();
 // Middleware
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(bodyParser.json());
+app.use(cors());
 
 // Error handling middleware
 const errorHandler = (res, statusCode, message) => {
-  res.status(statusCode).json({ 
+  res.status(statusCode).json({
     error: message,
-    timestamp: new Date().toISOString() 
+    timestamp: new Date().toISOString(),
   });
 };
 
 // Input validation
-const validateRestaurant = (name, address, neighborhood, cuisine, priceRange, rating) => {
-  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+const validateRestaurant = (
+  name,
+  address,
+  neighborhood,
+  cuisine,
+  priceRange,
+  rating,
+) => {
+  if (!name || typeof name !== "string" || name.trim().length === 0) {
     return "Restaurant name is required and must be a non-empty string";
   }
-  if (!address || typeof address !== 'string' || address.trim().length === 0) {
+  if (!address || typeof address !== "string" || address.trim().length === 0) {
     return "Address is required and must be a non-empty string";
   }
-  if (!neighborhood || typeof neighborhood !== 'string' || neighborhood.trim().length === 0) {
+  if (
+    !neighborhood ||
+    typeof neighborhood !== "string" ||
+    neighborhood.trim().length === 0
+  ) {
     return "Neighborhood is required and must be a non-empty string";
   }
-  if (!cuisine || typeof cuisine !== 'string' || cuisine.trim().length === 0) {
+  if (!cuisine || typeof cuisine !== "string" || cuisine.trim().length === 0) {
     return "Cuisine is required and must be a non-empty string";
   }
-  if (!priceRange || !['$', '$$', '$$$', '$$$$'].includes(priceRange)) {
+  if (!priceRange || !["$", "$$", "$$$", "$$$$"].includes(priceRange)) {
     return "Price range must be one of: $, $$, $$$, $$$$";
   }
-  if (!rating || typeof rating !== 'number' || rating < 0 || rating > 5) {
+  if (!rating || typeof rating !== "number" || rating < 0 || rating > 5) {
     return "Rating must be a number between 0 and 5";
   }
   return null;
@@ -56,17 +69,17 @@ app.get("/random", (req, res) => {
 app.get("/restaurants/:id", (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    
+
     if (isNaN(id)) {
       return errorHandler(res, 400, "Invalid ID format");
     }
-    
-    const restaurant = restaurants.find(r => r.id === id);
-    
+
+    const restaurant = restaurants.find((r) => r.id === id);
+
     if (!restaurant) {
       return errorHandler(res, 404, `Restaurant with id ${id} not found`);
     }
-    
+
     res.status(200).json(restaurant);
   } catch (error) {
     errorHandler(res, 500, "Failed to retrieve restaurant");
@@ -77,48 +90,60 @@ app.get("/restaurants/:id", (req, res) => {
 app.get("/filter", (req, res) => {
   try {
     const { cuisine, neighborhood, priceRange, minRating } = req.query;
-    
+
     // Start with all restaurants
     let filtered = [...restaurants];
-    
+
     // Apply cuisine filter
     if (cuisine) {
-      filtered = filtered.filter(r => 
-        r.cuisine.toLowerCase() === cuisine.toLowerCase()
+      filtered = filtered.filter(
+        (r) => r.cuisine.toLowerCase() === cuisine.toLowerCase(),
       );
     }
-    
+
     // Apply neighborhood filter
     if (neighborhood) {
-      filtered = filtered.filter(r => 
-        r.neighborhood.toLowerCase() === neighborhood.toLowerCase()
+      filtered = filtered.filter(
+        (r) => r.neighborhood.toLowerCase() === neighborhood.toLowerCase(),
       );
     }
-    
+
     // Apply price range filter
     if (priceRange) {
-      if (!['$', '$$', '$$$', '$$$$'].includes(priceRange)) {
-        return errorHandler(res, 400, "Price range must be one of: $, $$, $$$, $$$$");
+      if (!["$", "$$", "$$$", "$$$$"].includes(priceRange)) {
+        return errorHandler(
+          res,
+          400,
+          "Price range must be one of: $, $$, $$$, $$$$",
+        );
       }
-      filtered = filtered.filter(r => r.priceRange === priceRange);
+      filtered = filtered.filter((r) => r.priceRange === priceRange);
     }
-    
+
     // Apply minimum rating filter
     if (minRating) {
       const rating = parseFloat(minRating);
       if (isNaN(rating) || rating < 0 || rating > 5) {
-        return errorHandler(res, 400, "Minimum rating must be a number between 0 and 5");
+        return errorHandler(
+          res,
+          400,
+          "Minimum rating must be a number between 0 and 5",
+        );
       }
-      filtered = filtered.filter(r => r.rating >= rating);
+      filtered = filtered.filter((r) => r.rating >= rating);
     }
-    
+
     if (filtered.length === 0) {
-      return errorHandler(res, 404, "No restaurants found matching the filters");
+      return errorHandler(
+        res,
+        404,
+        "No restaurants found matching the filters",
+      );
     }
-    
+
     res.status(200).json({
       count: filtered.length,
-      restaurants: filtered
+      restaurants: filtered,
     });
   } catch (error) {
     errorHandler(res, 500, "Failed to filter restaurants");
@@ -128,25 +153,43 @@ app.get("/filter", (req, res) => {
 // 4. POST a new restaurant
 app.post("/restaurants", (req, res) => {
   try {
-    const { name, address, neighborhood, cuisine, priceRange, rating, description } = req.body;
-    
+    const {
+      name,
+      address,
+      neighborhood,
+      cuisine,
+      priceRange,
+      rating,
+      description,
+    } = req.body;
+
     // Validate required fields
-    const validationError = validateRestaurant(name, address, neighborhood, cuisine, priceRange, rating);
+    const validationError = validateRestaurant(
+      name,
+      address,
+      neighborhood,
+      cuisine,
+      priceRange,
+      rating,
+    );
     if (validationError) {
       return errorHandler(res, 400, validationError);
     }
-    
+
     const newRestaurant = {
-      id: restaurants.length > 0 ? Math.max(...restaurants.map(r => r.id)) + 1 : 1,
+      id:
+        restaurants.length > 0
+          ? Math.max(...restaurants.map((r) => r.id)) + 1
+          : 1,
       name: name.trim(),
       address: address.trim(),
       neighborhood: neighborhood.trim(),
       cuisine: cuisine.trim(),
       priceRange: priceRange,
       rating: rating,
-      description: description ? description.trim() : ""
+      description: description ? description.trim() : "",
     };
-    
+
     restaurants.push(newRestaurant);
     res.status(201).json(newRestaurant);
   } catch (error) {
@@ -158,23 +201,38 @@ app.post("/restaurants", (req, res) => {
 app.put("/restaurants/:id", (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { name, address, neighborhood, cuisine, priceRange, rating, description } = req.body;
-    
+    const {
+      name,
+      address,
+      neighborhood,
+      cuisine,
+      priceRange,
+      rating,
+      description,
+    } = req.body;
+
     if (isNaN(id)) {
       return errorHandler(res, 400, "Invalid ID format");
     }
-    
-    const validationError = validateRestaurant(name, address, neighborhood, cuisine, priceRange, rating);
+
+    const validationError = validateRestaurant(
+      name,
+      address,
+      neighborhood,
+      cuisine,
+      priceRange,
+      rating,
+    );
     if (validationError) {
       return errorHandler(res, 400, validationError);
     }
-    
-    const index = restaurants.findIndex(r => r.id === id);
-    
+
+    const index = restaurants.findIndex((r) => r.id === id);
+
     if (index === -1) {
       return errorHandler(res, 404, `Restaurant with id ${id} not found`);
     }
-    
+
     const updatedRestaurant = {
       id: id,
       name: name.trim(),
@@ -183,9 +241,9 @@ app.put("/restaurants/:id", (req, res) => {
       cuisine: cuisine.trim(),
       priceRange: priceRange,
       rating: rating,
-      description: description ? description.trim() : ""
+      description: description ? description.trim() : "",
     };
-    
+
     restaurants[index] = updatedRestaurant;
     res.status(200).json(updatedRestaurant);
   } catch (error) {
@@ -197,40 +255,70 @@ app.put("/restaurants/:id", (req, res) => {
 app.patch("/restaurants/:id", (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { name, address, neighborhood, cuisine, priceRange, rating, description } = req.body;
-    
+    const {
+      name,
+      address,
+      neighborhood,
+      cuisine,
+      priceRange,
+      rating,
+      description,
+    } = req.body;
+
     if (isNaN(id)) {
       return errorHandler(res, 400, "Invalid ID format");
     }
-    
-    const index = restaurants.findIndex(r => r.id === id);
-    
+
+    const index = restaurants.findIndex((r) => r.id === id);
+
     if (index === -1) {
       return errorHandler(res, 404, `Restaurant with id ${id} not found`);
     }
-    
+
     const existing = restaurants[index];
-    
+
     // Validate only provided fields
-    if (name !== undefined && (typeof name !== 'string' || name.trim().length === 0)) {
+    if (
+      name !== undefined &&
+      (typeof name !== "string" || name.trim().length === 0)
+    ) {
       return errorHandler(res, 400, "Name must be a non-empty string");
     }
-    if (address !== undefined && (typeof address !== 'string' || address.trim().length === 0)) {
+    if (
+      address !== undefined &&
+      (typeof address !== "string" || address.trim().length === 0)
+    ) {
       return errorHandler(res, 400, "Address must be a non-empty string");
     }
-    if (neighborhood !== undefined && (typeof neighborhood !== 'string' || neighborhood.trim().length === 0)) {
+    if (
+      neighborhood !== undefined &&
+      (typeof neighborhood !== "string" || neighborhood.trim().length === 0)
+    ) {
       return errorHandler(res, 400, "Neighborhood must be a non-empty string");
     }
-    if (cuisine !== undefined && (typeof cuisine !== 'string' || cuisine.trim().length === 0)) {
+    if (
+      cuisine !== undefined &&
+      (typeof cuisine !== "string" || cuisine.trim().length === 0)
+    ) {
       return errorHandler(res, 400, "Cuisine must be a non-empty string");
     }
-    if (priceRange !== undefined && !['$', '$$', '$$$', '$$$$'].includes(priceRange)) {
-      return errorHandler(res, 400, "Price range must be one of: $, $$, $$$, $$$$");
+    if (
+      priceRange !== undefined &&
+      !["$", "$$", "$$$", "$$$$"].includes(priceRange)
+    ) {
+      return errorHandler(
+        res,
+        400,
+        "Price range must be one of: $, $$, $$$, $$$$",
+      );
     }
-    if (rating !== undefined && (typeof rating !== 'number' || rating < 0 || rating > 5)) {
+    if (
+      rating !== undefined &&
+      (typeof rating !== "number" || rating < 0 || rating > 5)
+    ) {
       return errorHandler(res, 400, "Rating must be a number between 0 and 5");
     }
-    
+
     const updatedRestaurant = {
       id: id,
       name: name ? name.trim() : existing.name,
@@ -239,9 +327,10 @@ app.patch("/restaurants/:id", (req, res) => {
       cuisine: cuisine ? cuisine.trim() : existing.cuisine,
       priceRange: priceRange || existing.priceRange,
       rating: rating !== undefined ? rating : existing.rating,
-      description: description !== undefined ? description.trim() : existing.description
+      description:
+        description !== undefined ? description.trim() : existing.description,
     };
-    
+
     restaurants[index] = updatedRestaurant;
     res.status(200).json(updatedRestaurant);
   } catch (error) {
@@ -253,21 +342,21 @@ app.patch("/restaurants/:id", (req, res) => {
 app.delete("/restaurants/:id", (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    
+
     if (isNaN(id)) {
       return errorHandler(res, 400, "Invalid ID format");
     }
-    
-    const index = restaurants.findIndex(r => r.id === id);
-    
+
+    const index = restaurants.findIndex((r) => r.id === id);
+
     if (index === -1) {
       return errorHandler(res, 404, `Restaurant with id ${id} not found`);
     }
-    
+
     const deletedRestaurant = restaurants.splice(index, 1)[0];
-    res.status(200).json({ 
+    res.status(200).json({
       message: "Restaurant deleted successfully",
-      restaurant: deletedRestaurant 
+      restaurant: deletedRestaurant,
     });
   } catch (error) {
     errorHandler(res, 500, "Failed to delete restaurant");
@@ -278,21 +367,21 @@ app.delete("/restaurants/:id", (req, res) => {
 app.delete("/all", (req, res) => {
   try {
     const userKey = req.query.key;
-    
+
     if (!userKey) {
       return errorHandler(res, 400, "API key is required");
     }
-    
+
     if (userKey !== masterKey) {
       return errorHandler(res, 401, "Unauthorized: Invalid API key");
     }
-    
+
     const count = restaurants.length;
     restaurants = [];
-    
-    res.status(200).json({ 
+
+    res.status(200).json({
       message: "All restaurants deleted successfully",
-      count: count 
+      count: count,
     });
   } catch (error) {
     errorHandler(res, 500, "Failed to delete restaurants");
@@ -301,10 +390,10 @@ app.delete("/all", (req, res) => {
 
 // Health check endpoint
 app.get("/health", (req, res) => {
-  res.status(200).json({ 
+  res.status(200).json({
     status: "healthy",
     restaurants: restaurants.length,
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
   });
 });
 
@@ -315,7 +404,7 @@ app.use((req, res) => {
 
 app.listen(port, () => {
   console.log(`Montreal Restaurant Finder API running on port ${port}`);
-  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
 });
 
 // Restaurant Data
@@ -328,7 +417,8 @@ let restaurants = [
     cuisine: "French",
     priceRange: "$$$",
     rating: 4.8,
-    description: "Legendary steakhouse with creative French market cuisine, famous for lobster spaghetti"
+    description:
+      "Legendary steakhouse with creative French market cuisine, famous for lobster spaghetti",
   },
   {
     id: 2,
@@ -338,7 +428,8 @@ let restaurants = [
     cuisine: "Fine Dining",
     priceRange: "$$$$",
     rating: 4.7,
-    description: "Quebec's most celebrated fine dining restaurant with innovative tasting menus"
+    description:
+      "Quebec's most celebrated fine dining restaurant with innovative tasting menus",
   },
   {
     id: 3,
@@ -348,7 +439,8 @@ let restaurants = [
     cuisine: "French Bistro",
     priceRange: "$$",
     rating: 4.6,
-    description: "Iconic Parisian-style bistro famous for steak frites and classic French fare"
+    description:
+      "Iconic Parisian-style bistro famous for steak frites and classic French fare",
   },
   {
     id: 4,
@@ -358,7 +450,8 @@ let restaurants = [
     cuisine: "Syrian",
     priceRange: "$$$",
     rating: 4.7,
-    description: "Upscale Syrian restaurant with elegant decor and exquisite Middle Eastern cuisine"
+    description:
+      "Upscale Syrian restaurant with elegant decor and exquisite Middle Eastern cuisine",
   },
   {
     id: 5,
@@ -368,7 +461,8 @@ let restaurants = [
     cuisine: "Seafood",
     priceRange: "$$$",
     rating: 4.6,
-    description: "Sister restaurant to Joe Beef, specializing in fresh seafood and wine"
+    description:
+      "Sister restaurant to Joe Beef, specializing in fresh seafood and wine",
   },
   {
     id: 6,
@@ -378,7 +472,8 @@ let restaurants = [
     cuisine: "Wine Bar",
     priceRange: "$$",
     rating: 4.5,
-    description: "Natural wine bar with creative vegetable-focused small plates"
+    description:
+      "Natural wine bar with creative vegetable-focused small plates",
   },
   {
     id: 7,
@@ -388,7 +483,7 @@ let restaurants = [
     cuisine: "French Canadian",
     priceRange: "$$$",
     rating: 4.6,
-    description: "Modern French-Canadian cuisine in a stylish setting"
+    description: "Modern French-Canadian cuisine in a stylish setting",
   },
   {
     id: 8,
@@ -398,7 +493,8 @@ let restaurants = [
     cuisine: "Rotisserie",
     priceRange: "$$",
     rating: 4.7,
-    description: "Modern Quebec rotisserie with elevated classics from Mon Lapin team"
+    description:
+      "Modern Quebec rotisserie with elevated classics from Mon Lapin team",
   },
   {
     id: 9,
@@ -408,7 +504,7 @@ let restaurants = [
     cuisine: "Chinese",
     priceRange: "$$",
     rating: 4.5,
-    description: "Contemporary Chinese cuisine adapted for Western palates"
+    description: "Contemporary Chinese cuisine adapted for Western palates",
   },
   {
     id: 10,
@@ -418,7 +514,8 @@ let restaurants = [
     cuisine: "French Canadian",
     priceRange: "$$$$",
     rating: 4.8,
-    description: "Refined Quebecois cuisine using local ingredients in an industrial-chic space"
+    description:
+      "Refined Quebecois cuisine using local ingredients in an industrial-chic space",
   },
   {
     id: 11,
@@ -428,7 +525,7 @@ let restaurants = [
     cuisine: "Cafe",
     priceRange: "$",
     rating: 4.3,
-    description: "Popular brunch spot and chocolate cafe chain"
+    description: "Popular brunch spot and chocolate cafe chain",
   },
   {
     id: 12,
@@ -438,7 +535,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.6,
-    description: "Eclectic small plates and natural wines in a quirky setting"
+    description: "Eclectic small plates and natural wines in a quirky setting",
   },
   {
     id: 13,
@@ -448,7 +545,8 @@ let restaurants = [
     cuisine: "Diner",
     priceRange: "$",
     rating: 4.5,
-    description: "Classic Montreal Jewish diner serving legendary brunch since 1942"
+    description:
+      "Classic Montreal Jewish diner serving legendary brunch since 1942",
   },
   {
     id: 14,
@@ -458,7 +556,7 @@ let restaurants = [
     cuisine: "Bakery",
     priceRange: "$",
     rating: 4.6,
-    description: "Iconic Montreal bagel shop operating since 1957"
+    description: "Iconic Montreal bagel shop operating since 1957",
   },
   {
     id: 15,
@@ -468,7 +566,8 @@ let restaurants = [
     cuisine: "Deli",
     priceRange: "$",
     rating: 4.4,
-    description: "Montreal institution famous for smoked meat sandwiches since 1928"
+    description:
+      "Montreal institution famous for smoked meat sandwiches since 1928",
   },
   {
     id: 16,
@@ -478,7 +577,8 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$",
     rating: 4.5,
-    description: "All-day neighborhood spot with creative menu and modern approach"
+    description:
+      "All-day neighborhood spot with creative menu and modern approach",
   },
   {
     id: 17,
@@ -488,7 +588,7 @@ let restaurants = [
     cuisine: "Gastropub",
     priceRange: "$$",
     rating: 4.6,
-    description: "British-inspired gastropub with seasonal Quebec ingredients"
+    description: "British-inspired gastropub with seasonal Quebec ingredients",
   },
   {
     id: 18,
@@ -498,7 +598,8 @@ let restaurants = [
     cuisine: "French Bistro",
     priceRange: "$$",
     rating: 4.5,
-    description: "Classic French bistro with legendary late-night prix fixe menu"
+    description:
+      "Classic French bistro with legendary late-night prix fixe menu",
   },
   {
     id: 19,
@@ -508,7 +609,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.7,
-    description: "Inventive tasting menus in minimalist industrial setting"
+    description: "Inventive tasting menus in minimalist industrial setting",
   },
   {
     id: 20,
@@ -518,7 +619,8 @@ let restaurants = [
     cuisine: "Japanese Omakase",
     priceRange: "$$$$",
     rating: 4.8,
-    description: "High-end omakase experience with seasonal Japanese ingredients"
+    description:
+      "High-end omakase experience with seasonal Japanese ingredients",
   },
   {
     id: 21,
@@ -528,7 +630,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.6,
-    description: "Innovative cuisine with bold flavor combinations"
+    description: "Innovative cuisine with bold flavor combinations",
   },
   {
     id: 22,
@@ -538,7 +640,7 @@ let restaurants = [
     cuisine: "French",
     priceRange: "$$$$",
     rating: 4.7,
-    description: "Restored iconic restaurant on the 9th floor of Eaton Centre"
+    description: "Restored iconic restaurant on the 9th floor of Eaton Centre",
   },
   {
     id: 23,
@@ -548,7 +650,8 @@ let restaurants = [
     cuisine: "Japanese",
     priceRange: "$$",
     rating: 4.6,
-    description: "Cozy Japanese bistro with handmade dishes and unique sake selection"
+    description:
+      "Cozy Japanese bistro with handmade dishes and unique sake selection",
   },
   {
     id: 24,
@@ -558,7 +661,7 @@ let restaurants = [
     cuisine: "Italian",
     priceRange: "$$",
     rating: 4.7,
-    description: "Intimate Italian spot known for exceptional pasta dishes"
+    description: "Intimate Italian spot known for exceptional pasta dishes",
   },
   {
     id: 25,
@@ -568,7 +671,8 @@ let restaurants = [
     cuisine: "Italian",
     priceRange: "$$",
     rating: 4.6,
-    description: "Popular Italian restaurant with wood-fired pizzas and fresh pasta"
+    description:
+      "Popular Italian restaurant with wood-fired pizzas and fresh pasta",
   },
   {
     id: 26,
@@ -578,7 +682,8 @@ let restaurants = [
     cuisine: "Italian",
     priceRange: "$$$",
     rating: 4.7,
-    description: "Italian-inspired cuisine with seasonal ingredients and natural wines"
+    description:
+      "Italian-inspired cuisine with seasonal ingredients and natural wines",
   },
   {
     id: 27,
@@ -588,7 +693,7 @@ let restaurants = [
     cuisine: "Steakhouse",
     priceRange: "$$$",
     rating: 4.5,
-    description: "Classic steakhouse in a historic Old Montreal stone building"
+    description: "Classic steakhouse in a historic Old Montreal stone building",
   },
   {
     id: 28,
@@ -598,7 +703,7 @@ let restaurants = [
     cuisine: "Mediterranean",
     priceRange: "$$",
     rating: 4.4,
-    description: "Mediterranean cuisine with live jazz in Old Montreal"
+    description: "Mediterranean cuisine with live jazz in Old Montreal",
   },
   {
     id: 29,
@@ -608,7 +713,8 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.7,
-    description: "Dreamlike cocktail bar and restaurant, ranked 10th best bar in Canada"
+    description:
+      "Dreamlike cocktail bar and restaurant, ranked 10th best bar in Canada",
   },
   {
     id: 30,
@@ -618,7 +724,7 @@ let restaurants = [
     cuisine: "Fine Dining",
     priceRange: "$$$$",
     rating: 4.6,
-    description: "Refined high-end gastronomy in the Old Port"
+    description: "Refined high-end gastronomy in the Old Port",
   },
   {
     id: 31,
@@ -628,7 +734,7 @@ let restaurants = [
     cuisine: "Italian",
     priceRange: "$$",
     rating: 4.5,
-    description: "Relaxed Italian dining on Saint-Paul Street"
+    description: "Relaxed Italian dining on Saint-Paul Street",
   },
   {
     id: 32,
@@ -638,7 +744,7 @@ let restaurants = [
     cuisine: "Japanese Omakase",
     priceRange: "$$$$",
     rating: 4.9,
-    description: "Intimate 8-seat Edomae-style omakase experience"
+    description: "Intimate 8-seat Edomae-style omakase experience",
   },
   {
     id: 33,
@@ -648,7 +754,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.6,
-    description: "New contemporary spot in former Marconi space"
+    description: "New contemporary spot in former Marconi space",
   },
   {
     id: 34,
@@ -658,7 +764,8 @@ let restaurants = [
     cuisine: "Deli",
     priceRange: "$$",
     rating: 4.5,
-    description: "New Jewish deli featuring house-smoked salmon and traditional favorites"
+    description:
+      "New Jewish deli featuring house-smoked salmon and traditional favorites",
   },
   {
     id: 35,
@@ -668,7 +775,7 @@ let restaurants = [
     cuisine: "French",
     priceRange: "$$",
     rating: 4.7,
-    description: "Bring-your-own-wine spot with refined French cuisine"
+    description: "Bring-your-own-wine spot with refined French cuisine",
   },
   {
     id: 36,
@@ -678,7 +785,7 @@ let restaurants = [
     cuisine: "French Bistro",
     priceRange: "$$",
     rating: 4.6,
-    description: "Nostalgic French classics in a charming bistro setting"
+    description: "Nostalgic French classics in a charming bistro setting",
   },
   {
     id: 37,
@@ -688,7 +795,8 @@ let restaurants = [
     cuisine: "Italian",
     priceRange: "$$$",
     rating: 4.8,
-    description: "Colorful Italian restaurant in Saint-Henri with Roman classics"
+    description:
+      "Colorful Italian restaurant in Saint-Henri with Roman classics",
   },
   {
     id: 38,
@@ -698,7 +806,7 @@ let restaurants = [
     cuisine: "Brasserie",
     priceRange: "$$",
     rating: 4.5,
-    description: "Montreal-style brasserie with generous, flavorful dishes"
+    description: "Montreal-style brasserie with generous, flavorful dishes",
   },
   {
     id: 39,
@@ -708,7 +816,7 @@ let restaurants = [
     cuisine: "Italian",
     priceRange: "$",
     rating: 4.6,
-    description: "Former Jean-Talon Market pop-up now with permanent location"
+    description: "Former Jean-Talon Market pop-up now with permanent location",
   },
   {
     id: 40,
@@ -718,7 +826,8 @@ let restaurants = [
     cuisine: "Italian",
     priceRange: "$",
     rating: 4.4,
-    description: "Bottega-inspired gathering place for affordable Italian lunch"
+    description:
+      "Bottega-inspired gathering place for affordable Italian lunch",
   },
   {
     id: 41,
@@ -728,7 +837,7 @@ let restaurants = [
     cuisine: "Fine Dining",
     priceRange: "$$$$",
     rating: 4.7,
-    description: "Gastronomic and cocktail experience in elegant setting"
+    description: "Gastronomic and cocktail experience in elegant setting",
   },
   {
     id: 42,
@@ -738,7 +847,7 @@ let restaurants = [
     cuisine: "Japanese",
     priceRange: "$$$",
     rating: 4.6,
-    description: "Japanese restaurant specializing in hand-rolled temaki"
+    description: "Japanese restaurant specializing in hand-rolled temaki",
   },
   {
     id: 43,
@@ -748,17 +857,18 @@ let restaurants = [
     cuisine: "Casual Dining",
     priceRange: "$$",
     rating: 4.5,
-    description: "David McMillan and Dereck Dammann's West Island spot"
+    description: "David McMillan and Dereck Dammann's West Island spot",
   },
   {
     id: 44,
     name: "Bistro Amerigo",
-    address: "201 Rue du Square-Sir-George-Étienne-Cartier, Montreal, QC H4C 3A4",
+    address:
+      "201 Rue du Square-Sir-George-Étienne-Cartier, Montreal, QC H4C 3A4",
     neighborhood: "Saint-Henri",
     cuisine: "Italian",
     priceRange: "$$",
     rating: 4.6,
-    description: "Italian comfort food by Chef Steve Marcone"
+    description: "Italian comfort food by Chef Steve Marcone",
   },
   {
     id: 45,
@@ -768,7 +878,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.6,
-    description: "Creative contemporary cuisine with seasonal menu"
+    description: "Creative contemporary cuisine with seasonal menu",
   },
   {
     id: 46,
@@ -778,7 +888,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.7,
-    description: "Inventive tasting menu in intimate setting"
+    description: "Inventive tasting menu in intimate setting",
   },
   {
     id: 47,
@@ -788,7 +898,7 @@ let restaurants = [
     cuisine: "Thai",
     priceRange: "$$",
     rating: 4.6,
-    description: "Authentic Thai cuisine with vibrant flavors"
+    description: "Authentic Thai cuisine with vibrant flavors",
   },
   {
     id: 48,
@@ -798,7 +908,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$",
     rating: 4.5,
-    description: "British-inspired brunch and dinner spot"
+    description: "British-inspired brunch and dinner spot",
   },
   {
     id: 49,
@@ -808,7 +918,7 @@ let restaurants = [
     cuisine: "Contemporary",
     priceRange: "$$$",
     rating: 4.7,
-    description: "Upscale contemporary dining in elegant Westmount setting"
+    description: "Upscale contemporary dining in elegant Westmount setting",
   },
   {
     id: 50,
@@ -818,6 +928,6 @@ let restaurants = [
     cuisine: "French Canadian",
     priceRange: "$$$",
     rating: 4.6,
-    description: "Iconic Quebecois restaurant famous for foie gras poutine"
-  }
+    description: "Iconic Quebecois restaurant famous for foie gras poutine",
+  },
 ];
